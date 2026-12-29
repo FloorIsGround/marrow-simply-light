@@ -1,0 +1,150 @@
+namespace slprobe
+
+// Test-only standalone mod. The shipped runtime never registers a command.
+// (10, 226, 10) lies inside the deliberately loaded test chunk, in mid-air.
+priv fn state(name: str, hash: u64, light: u8, wet: bool, solid: bool) -> u32
+    needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(sid) = marrow.WorldRead.block_state_id(name) else {
+        marrow.Core.log(.Error, "SL_FAIL unresolved state $name")
+        return 0
+    }
+    let .Some(meta) = marrow.WorldRead.block_meta(sid) else {
+        marrow.Core.log(.Error, "SL_FAIL no metadata $name")
+        return 0
+    }
+    let water = if wet { content.id_hash("minecraft", "water") } else { 0u64 }
+    if meta.block_hash != hash || meta.block_item_hash != hash || meta.clone_item_hash != hash
+            || meta.light_emission != light || meta.fluid_hash != water {
+        marrow.Core.log(.Error, "SL_FAIL $name light=${meta.light_emission} fluid=${meta.fluid_hash} block=${meta.block_hash} item=${meta.block_item_hash} clone=${meta.clone_item_hash}")
+        return 0
+    }
+    let facts = [marrow.block_facts_empty(); 1]
+    let n = marrow.WorldRead.block_facts([sid], mut facts)
+    let flags = facts[0].flags
+    if n != 1 || (flags & marrow.BLOCK_KNOWN) == 0 || facts[0].hardness != 1.0
+            || (flags & (marrow.BLOCK_ENTITY | marrow.BLOCK_NEEDS_TOOL)) != 0
+            || ((flags & marrow.BLOCK_FLUID_WATER) != 0) != wet || (facts[0].box_count != 0) != solid
+            // On this host MSH2 partials report canOcclude=false even with BLK_OPAQUE.
+            || ((flags & marrow.BLOCK_OCCLUDES) != 0) != ((flags & marrow.BLOCK_FULL_CUBE) != 0) {
+        marrow.Core.log(.Error, "SL_FAIL $name flags=$flags boxes=${facts[0].box_count} hardness=${facts[0].hardness}")
+        return 0
+    }
+    if (marrow.WorldRead.block_can_survive(0, 10, 226, 10, sid) & marrow.BLOCK_CHECK_CAN_SURVIVE) == 0 {
+        marrow.Core.log(.Error, "SL_FAIL unsupported $name")
+        return 0
+    }
+    let drops = [marrow.loot_stack_empty(); 2]
+    let rolls = marrow.WorldWrite.roll_block_loot(0, 10, 226, 10, sid, 0, 0, 0, 0, mut drops)
+    if rolls != 1 || drops[0].item_hash != hash || drops[0].count != 1 {
+        marrow.Core.log(.Error, "SL_FAIL $name rolls=$rolls dropped=${drops[0].item_hash} x${drops[0].count}")
+        return 0
+    }
+    1
+}
+
+priv fn paths(suffix: str) -> [str; 10] {
+    ["illuminant${suffix}_block", "illuminant${suffix}_block_on", "illuminant_slab$suffix",
+     "illuminant_panel$suffix", "wall_lamp$suffix", "lightbulb$suffix", "rodlamp$suffix",
+     "lamp_post$suffix", "edge_light$suffix", "edge_light_top$suffix"]
+}
+
+priv fn keys(names: [str]) -> [u64; 10] {
+    let hashes = [0u64; 10]
+    for i in 0u64..10u64 { hashes[i] = content.id_hash("simplylight", names[i]) }
+    hashes
+}
+
+priv fn check_states(names: [str], ids: [u64]) -> u32 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let n = 0u32
+    for i in 0u64..10u64 {
+        let block = "simplylight:${names[i]}"
+        let h = ids[i]
+        if i < 2 {
+            n += state("${block}[lit=false]", h, 0, false, true)
+            n += state("${block}[lit=true]", h, 15, false, true)
+            continue
+        }
+        for wet in [false, true] {
+            let fluid = "waterlogged=$wet"
+            if i < 6 {
+                for face in ["up", "down", "east", "west", "north", "south"] {
+                    let light: u8 = if i == 5 { 14 } else { 15 }
+                    n += state("${block}[facing=$face,$fluid]", h, light, wet, i < 4)
+                }
+            } else if i == 6 {
+                for axis in ["x", "y", "z"] {
+                    n += state("${block}[axis=$axis,$fluid]", h, 15, wet, true)
+                }
+            } else if i == 7 {
+                n += state("${block}[position=bottom,lit=false,$fluid]", h, 0, wet, true)
+                n += state("${block}[position=middle,lit=false,$fluid]", h, 0, wet, true)
+                n += state("${block}[position=top,lit=true,$fluid]", h, 15, wet, true)
+            } else {
+                for m in 0u32..16u32 {
+                    let sides = "north=${(m & 1) != 0},south=${(m & 2) != 0},east=${(m & 4) != 0},west=${(m & 8) != 0}"
+                    n += state("${block}[$sides,$fluid]", h, 14, wet, false)
+                }
+            }
+        }
+    }
+    n
+}
+
+priv fn transform(path: str, rotated: str, mirrored: str) needs { marrow.Core, marrow.WorldRead } {
+    let sid = marrow.WorldRead.block_state_id("simplylight:$path") ?? 0u32
+    let turn = marrow.WorldRead.block_state_transform(sid, marrow.BLOCK_ROT_CW_90, 0)
+    let flip = marrow.WorldRead.block_state_transform(sid, 0, marrow.BLOCK_MIRROR_FRONT_BACK)
+    let r = marrow.WorldRead.block_state_id("simplylight:$rotated") == .Some(turn)
+    let m = marrow.WorldRead.block_state_id("simplylight:$mirrored") == .Some(flip)
+    if !r || !m { marrow.Core.log(.Error, "SL_FAIL transform $path") }
+    marrow.Core.log(.Info, "SL_TRANSFORM $path rotated=$r mirrored=$m")
+}
+
+priv fn describe(label: str, sid: u32) needs { marrow.Core, marrow.WorldRead } {
+    let buf = [0u8; 256]
+    let size = marrow.WorldRead.block_state_name(sid, mut buf)
+    if size < 1 || size > 256 { return }
+    let name = try { std.text.from_utf8_slice(buf[0u64..size.to_u64()])? } catch {
+        std.Malformed { .. } => return
+    }
+    marrow.Core.log(.Info, "SL_STATE $label $name")
+}
+
+pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if marrow.Core.command_text() != "slverify" { return }
+    marrow.Core.cancel_event()
+    describe("edge", marrow.WorldRead.get_block(0, 5, 218, 5))
+    describe("default-edge", marrow.WorldRead.block_state_id("simplylight:edge_light") ?? 0u32)
+    describe("default-rod", marrow.WorldRead.block_state_id("simplylight:rodlamp") ?? 0u32)
+    describe("default-slab", marrow.WorldRead.block_state_id("simplylight:illuminant_slab") ?? 0u32)
+    transform("rodlamp[axis=x]", "rodlamp[axis=z]", "rodlamp[axis=x]")
+    transform("edge_light[east=true]", "edge_light[south=true]", "edge_light[west=true]")
+    transform("illuminant_slab[facing=east]", "illuminant_slab[facing=south]", "illuminant_slab[facing=west]")
+    let (lamp, _) = marrow.WorldRead.light_at(0, 1, 220, 1)
+    let (post, _) = marrow.WorldRead.light_at(0, 8, 220, 8)
+    let (edge, _) = marrow.WorldRead.light_at(0, 5, 218, 5)
+    let (near, _) = marrow.WorldRead.light_at(0, 8, 221, 8)
+    marrow.Core.log(.Info, "SL_LIGHT lamp=$lamp post=$post edge=$edge above=$near")
+    let samples = outlines()
+    let bucket_count = buckets()
+    marrow.Core.log(.Info, "SL_OUTLINES checked=$samples buckets=$bucket_count")
+    let colors = ["white","orange","magenta","light_blue","yellow","lime","pink","gray",
+                  "light_gray","cyan","purple","blue","brown","green","red","black"]
+    let sources = keys(paths("_black"))
+    let recipes = base_recipes(keys(paths("")))
+    let states = 0u32
+    for color in colors {
+        let names = paths(if color == "white" { "" } else { "_$color" })
+        let ids = keys(names)
+        recipes += color_recipes(color, ids, sources)
+        sources = ids
+        let n = check_states(names, ids)
+        states += n
+        if n != 128 { break }
+    }
+    if states == 2048 && recipes == 234 && samples == 64 && bucket_count == 10 && lamp == 15 && post == 15 && edge == 14 && near == 14 {
+        marrow.Core.log(.Info, "SL_VERIFIED states=$states recipes=$recipes shapes=$samples buckets=$bucket_count")
+    } else {
+        marrow.Core.log(.Error, "SL_FAIL totals states=$states recipes=$recipes")
+    }
+}

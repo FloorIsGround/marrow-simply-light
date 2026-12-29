@@ -1,0 +1,63 @@
+namespace simplylight
+
+// One cycle queries all 160 names and 160 known misses in alternating order.
+// Build the linear reference once outside the benchmark loop, never per lookup.
+@derive(Copy)
+priv struct Entry {
+    id: u64
+    family: Family
+}
+
+priv fn reference_table() -> Vec<Entry> {
+    let rows = Vec.with_capacity<Entry>(160)
+    for dye in ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+                "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"] {
+        for f in [Family.Lamp, .Inverted, .Slab, .Panel, .Fixture, .Bulb, .Rod, .Post, .Edge, .TopEdge] {
+            rows.push(Entry { id: content.id_hash(NS, lamp_id(f, dye)), family: f })
+        }
+    }
+    move rows
+}
+
+priv fn linear(rows: [Entry], id: u64) -> Family {
+    for item in rows {
+        if item.id == id { return item.family }
+    }
+    .Other
+}
+
+priv fn trace(rows: [Entry], i: u64) -> u64 {
+    if i & 1u64 == 0 { rows[(i / 2) % 160].id } else { i % 320 }
+}
+
+test "linear and generated dispatch agree for each benchmark input" {
+    let rows = reference_table()
+    for i in 0u64..320u64 {
+        let id = trace(rows.view_of(), i)
+        let expected = linear(rows.view_of(), id)
+        assert (expected == .Other) == ((i & 1u64) == 1)
+        assert family_of(id) == expected
+    }
+}
+
+pub fn bench_hash_switch(mut b: std.perf.Bencher) -> u64 {
+    let rows = reference_table()
+    let i = 0u64
+    let hits = 0u64
+    while b.step() {
+        if family_of(trace(rows.view_of(), i)) != .Other { hits += 1 }
+        i += 1
+    }
+    hits
+}
+
+pub fn bench_linear_reference(mut b: std.perf.Bencher) -> u64 {
+    let rows = reference_table()
+    let i = 0u64
+    let hits = 0u64
+    while b.step() {
+        if linear(rows.view_of(), trace(rows.view_of(), i)) != .Other { hits += 1 }
+        i += 1
+    }
+    hits
+}

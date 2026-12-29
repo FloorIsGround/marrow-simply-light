@@ -1,0 +1,17 @@
+Simply Light for Marrow is an independent, unofficial port.
+
+Original Simply Light by Flanks255
+Copyright (c) 2018 Flanks255
+MIT license reproduced in LICENSE-UPSTREAM
+
+The block textures and adapted models, block states, item descriptions,
+translations, crafting, loot and tags derive from Simply Light 1.5.3.
+Thanks to Flanks255 and the upstream contributors, including 016Nojr,
+paladini-maker, momo-i, Aemande123 and vanja-san.
+
+https://github.com/Flanks255/simplylight
+https://github.com/Flanks255/simplylight/graphs/contributors
+https://www.curseforge.com/minecraft/mc-mods/simply-light/files/6219029
+
+The Blood implementation is independently authored. This port is not
+affiliated with or endorsed by the upstream project, Mojang or Microsoft.

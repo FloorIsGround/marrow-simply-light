@@ -1,0 +1,180 @@
+namespace simplylight
+
+@derive(Copy, Eq)
+priv struct Cell {
+    dim: i32
+    x: i32
+    y: i32
+    z: i32
+}
+
+priv fn Cell.next(p: Cell, face: u8) -> Cell {
+    let to = p
+    match face {
+        0u8 => { to.y -= 1 },
+        1u8 => { to.y += 1 },
+        2u8 => { to.z -= 1 },
+        3u8 => { to.z += 1 },
+        4u8 => { to.x -= 1 },
+        _ => { to.x += 1 },
+    }
+    to
+}
+
+priv fn Cell.read(p: Cell) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)
+}
+
+priv fn Cell.write(p: Cell, state: u32) needs { marrow.WorldWrite } {
+    marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, state)
+}
+
+priv fn Cell.write_if_changed(p: Cell, old: u32, next: u32) needs { marrow.WorldWrite } {
+    if old != next { p.write(next) }
+}
+
+priv fn state_flag(state: u32, key: str, yes: bool) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.block_state_with(state, key, if yes { "true" } else { "false" }) ?? state
+}
+
+// Query all six neighbors synchronously. redstone_get would create a watch
+// and its first read is always zero. Wire probes don't enable wire handling.
+priv fn powered(p: Cell) -> bool needs { marrow.WorldRead } {
+    let positions: [u64; 6] = [0u64; 6]
+    for dir in 0u8..6u8 {
+        let q = p.next(dir)
+        positions[dir.to_u64()] = marrow.rwe_pack_pos(q.x, q.y, q.z)
+    }
+    let snapshot: [u8; 48] = [0u8; 48]
+    let count = marrow.WorldRead.redstone_wire_probe_batch(p.dim, positions, mut snapshot)
+    for dir in 0u8..6u8 {
+        let q = p.next(dir)
+        let .Some(cell) = marrow.decode_redstone_cell(snapshot, dir.to_u64() * 8u64) else { continue }
+        if count != 6 || (cell.flags & (marrow.RWE_CELL_WIRE | marrow.RWE_CELL_SIGNAL_SOURCE)) != 0 {
+            let (weak, _) = marrow.WorldRead.redstone_signal(q.dim, q.x, q.y, q.z, dir ^ 1u8)
+            if weak > 0 { return true }
+        }
+        if (cell.flags & marrow.RWE_CELL_CONDUCTOR) != 0 {
+            // Power only traverses one conducting neighbor, and only if
+            // another source strongly powers it in the correct direction.
+            for side in 0u8..6u8 {
+                if side == (dir ^ 1u8) { continue }
+                let source = q.next(side)
+                let (_, strong) = marrow.WorldRead.redstone_signal(p.dim, source.x, source.y, source.z, side ^ 1u8)
+                if strong > 0 { return true }
+            }
+        }
+    }
+    false
+}
+
+priv fn switch_lamp(p: Cell, state: u32, f: Family) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let lit = powered_light(f, powered(p))
+    p.write_if_changed(state, state_flag(state, "lit", lit))
+}
+
+priv fn fit_edges(p: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let walls: [u32; 4] = [0u32; 4]
+    for i in 0u8..4u8 { walls[i.to_u64()] = p.next(i + 2).read() }
+    let facts = [marrow.block_facts_empty(); 4]
+    if marrow.WorldRead.block_facts(walls, mut facts) != 4 { return }
+    let next = state
+    for i in 0u8..4u8 {
+        let sturdy = marrow.block_face_sturdy(facts[i.to_u64()].flags, (i + 2) ^ 1u8)
+        next = state_flag(next, wall_name(i), sturdy)
+    }
+    p.write_if_changed(state, next)
+}
+
+priv fn post_fits(p: Cell) -> bool needs { marrow.WorldRead } {
+    let .Some(world) = marrow.WorldRead.world_info(p.dim) else { return false }
+    if p.y < world.min_y || p.y + 2 >= world.min_y + world.height { return false }
+    let above = p.next(1)
+    let cells = [above.read(), above.next(1).read()]
+    let facts = [marrow.block_facts_empty(); 2]
+    if marrow.WorldRead.block_facts(cells, mut facts) != 2 { return false }
+    for i in 0u64..2u64 {
+        if cells[i] != 0 && (facts[i].flags & marrow.BLOCK_REPLACEABLE) == 0 { return false }
+    }
+    true
+}
+
+priv fn assemble_post(p: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !post_fits(p) { return }
+    let dry = state_flag(state, "waterlogged", false)
+    let .Some(base) = marrow.WorldRead.block_state_with(dry, "position", "bottom") else { return }
+    let .Some(middle) = marrow.WorldRead.block_state_with(dry, "position", "middle") else { return }
+    let .Some(top) = marrow.WorldRead.block_state_with(dry, "position", "top") else { return }
+    let head = state_flag(top, "lit", true)
+    let coords = [p.x, p.y, p.z, p.x, p.y + 1, p.z, p.x, p.y + 2, p.z]
+    let states = [state_flag(base, "lit", false), state_flag(middle, "lit", false), head]
+    let start: u64 = if states[0] == state { 1 } else { 0 }
+    let _ = marrow.WorldWrite.set_blocks(p.dim, coords[start * 3u64..9u64], states[start..3u64])
+}
+
+/// Only placement samples walls. Removing temporary supports must not change an edge.
+pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let ev = marrow.Core.event_context()
+    // Keep explicit world-edit orientations. Only derive the post light bit.
+    // A passive post part must not generate two more blocks or displace its water.
+    let f = family_of(ev.block_hash)
+    if ev.player_id == 0 && f != .Post { return }
+    if !(f is .Lamp | .Inverted | .Post | .Rod | .Edge | .TopEdge) { return }
+    let p = Cell { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }
+    let state = p.read()
+    if marrow.WorldRead.block_to_item(state) != ev.block_hash { return }
+    match f {
+        .Lamp | .Inverted => switch_lamp(p, state, f),
+        .Edge | .TopEdge => fit_edges(p, state),
+        .Rod => {
+            let axis = if ev.face < 2 { "y" } else if ev.face < 4 { "z" } else { "x" }
+            let dry = state_flag(state, "waterlogged", false)
+            p.write_if_changed(state, marrow.WorldRead.block_state_with(dry, "axis", axis) ?? dry)
+        },
+        .Post => {
+            if ev.player_id == 0 {
+                p.write_if_changed(state, state_flag(state, "lit", post_part(state) == 2))
+            } else {
+                assemble_post(p, state)
+            }
+        },
+        _ => {},
+    }
+}
+
+/// Reject obstructed posts before consuming their item. Only full lamps request neighbor events.
+pub fn on_block_event() needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(ev) = marrow.WorldWrite.block_event() else { return }
+    let f = family_of(ev.block_hash)
+    let p = Cell { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }
+    if f == .Post && ev.kind == marrow.BEV_PLACE_CHECK {
+        if !post_fits(p) { let _ = marrow.WorldWrite.block_event_reply(marrow.BEV_REPLY_CANCEL, 0, 0) }
+    } else if (f is .Lamp | .Inverted) && ev.kind == marrow.BEV_NEIGHBOR_CHANGED {
+        switch_lamp(p, ev.state, f)
+    }
+}
+
+priv fn post_part(state: u32) -> i32 needs { marrow.WorldRead } {
+    for part in 0i32..3i32 {
+        if marrow.WorldRead.block_state_with(state, "position", post_position(part)) == .Some(state) {
+            return part
+        }
+    }
+    -1
+}
+
+/// The engine handles loot and fluid restoration at the broken cell. Remove
+/// only aligned companions of the same color, with no second or third loot roll.
+pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if family_of(ev.block_hash) != .Post { return }
+    let removed = post_part(ev.state_id)
+    if removed < 0 { return }
+    for part in 0i32..3i32 {
+        if part == removed { continue }
+        let p = Cell { dim: ev.dim, x: ev.x, y: ev.y - removed + part, z: ev.z }
+        let state = p.read()
+        if marrow.WorldRead.block_to_item(state) == ev.block_hash && post_part(state) == part {
+            p.write(0)
+        }
+    }
+}

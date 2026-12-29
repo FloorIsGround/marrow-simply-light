@@ -1,0 +1,58 @@
+namespace slprobe
+
+// Independently enumerate the expected grids, including white dye and the
+// two white-only edge conversions. Use the live server's crafting matcher.
+priv fn craft(input: [u64], output: u64, quantity: i64) -> u32 needs { marrow.Core, marrow.WorldRead } {
+    let grid = [marrow.stack_handle_empty(); 9]
+    let left = [marrow.stack_handle_empty(); 9]
+    for i in 0u64..input.len() {
+        if input[i] != 0 {
+            grid[i] = marrow.StackHandle { key: resource.key_from_bits(input[i]), amount: 1, aux_val: 0 }
+        }
+    }
+    let got = marrow.WorldRead.match_crafting(0, 3, 3, grid, mut left)
+    if got.key.bits != output || got.amount != quantity {
+        marrow.Core.log(.Error, "SL_FAIL recipe $output x$quantity returned ${got.key.bits} x${got.amount}")
+        return 0
+    }
+    for item in left {
+        if !marrow.stack_handle_is_empty(item) {
+            marrow.Core.log(.Error, "SL_FAIL unexpected remainder for $output")
+            return 0
+        }
+    }
+    1
+}
+
+priv fn base_recipes(ids: [u64]) -> u32 needs { marrow.Core, marrow.WorldRead } {
+    let s = content.id_hash("minecraft", "stone")
+    let g = content.id_hash("minecraft", "glowstone")
+    let d = content.id_hash("minecraft", "glowstone_dust")
+    let r = content.id_hash("minecraft", "redstone")
+    let t = content.id_hash("minecraft", "redstone_torch")
+    let w = content.id_hash("minecraft", "cobblestone_wall")
+    let n = craft([s,g,s,g,r,g,s,g,s], ids[0], 4)
+    n += craft([s,g,s,g,t,g,s,g,s], ids[1], 4)
+    n += craft([g,g,g,s,s,s], ids[2], 6)
+    n += craft([s,s,0,s,g,0,s,g], ids[4], 6)
+    n += craft([0,g,0,s,s,s], ids[5], 8)
+    n += craft([d,s,d,d,s,d,d,s,d], ids[6], 8)
+    n += craft([0,ids[1],0,0,w,0,s,s,s], ids[7], 2)
+    n += craft([s,0,s,g,g,g,s,0,s], ids[8], 6)
+    n += craft([ids[8]], ids[9], 1)
+    n += craft([ids[9]], ids[8], 1)
+    n
+}
+
+priv fn color_recipes(color: str, ids: [u64], sources: [u64]) -> u32 needs { marrow.Core, marrow.WorldRead } {
+    let n = craft([ids[0]], ids[1], 1)
+    n += craft([ids[1]], ids[0], 1)
+    n += craft([ids[2],ids[2],ids[2]], ids[3], 6)
+    n += craft([ids[3],ids[3]], ids[2], 1)
+    let dye = content.id_hash("minecraft", "${color}_dye")
+    for i in 0u64..10u64 {
+        let a = sources[i]
+        n += craft([a,a,a,a,dye,a,a,a,a], ids[i], 8)
+    }
+    n
+}

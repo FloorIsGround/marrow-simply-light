@@ -1,0 +1,196 @@
+namespace simplylight
+
+// Supply the host-specific item mapping alongside the SDK's real MCNT resolver.
+priv fn item_mapping(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, state: u32, key: u64) {
+    marrow.sim_set_block_meta(s, state, .Some(marrow.BlockMeta {
+        block_hash: key, block_item_hash: key, clone_item_hash: key,
+        fluid_hash: 0, fluid_bucket_hash: 0, host_state_id: state, light_emission: 0, flags: 0,
+    }))
+}
+
+test "a post cancels obstructed placement and respects the top of build height" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let world = marrow.world_info_empty()
+    world.min_y = -64
+    world.height = 384
+    marrow.sim_set_world_info(s, 0, world)
+    marrow.sim_register_block_state(s, 40, "minecraft:stone", true, 0, 1.5, [])
+    marrow.sim_register_block_state(s, 41, "minecraft:short_grass", true, marrow.BLOCK_REPLACEABLE, 0.0, [])
+    let ev = marrow.block_hook_event_empty()
+    ev.kind = marrow.BEV_PLACE_CHECK
+    ev.block_hash = content.id_hash(NS, "lamp_post_pink")
+    ev.y = 317
+    provide { marrow.SimHost(s) } {
+        for dy in [1i32, 2i32] {
+            marrow.WorldWrite.set_block(0, 0, 317 + dy, 0, 40)
+            marrow.sim_set_block_event(s, .Some(ev))
+            on_block_event()
+            let assert .Some(reply) = marrow.sim_take_block_event_reply(s)
+            assert reply.flags == marrow.BEV_REPLY_CANCEL && reply.shrink == 0
+            marrow.WorldWrite.set_block(0, 0, 317 + dy, 0, 41)
+            marrow.sim_set_block_event(s, .Some(ev))
+            on_block_event()
+            assert marrow.sim_take_block_event_reply(s) is .None
+        }
+        ev.y = 318
+        marrow.sim_set_block_event(s, .Some(ev))
+        on_block_event()
+        let assert .Some(too_high) = marrow.sim_take_block_event_reply(s)
+        assert too_high.flags == marrow.BEV_REPLY_CANCEL
+    }
+}
+
+test "one post item builds three dry parts and removing each part cleans up only that post" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let world = marrow.world_info_empty()
+    world.min_y = -64
+    world.height = 384
+    marrow.sim_set_world_info(s, 0, world)
+    marrow.sim_set_content_pack(s, fixtures())
+    let ev = marrow.event_context_empty()
+    ev.player_id = 1
+    ev.block_hash = content.id_hash(NS, "lamp_post_green")
+    ev.x = -2
+    ev.y = -60
+    ev.z = 1
+    marrow.sim_set_event_context(s, ev)
+    provide { marrow.SimHost(s) } {
+        let prefix = "simplylight:lamp_post_green"
+        let assert .Some(wet) = marrow.WorldRead.block_state_id("${prefix}[position=bottom,waterlogged=true,lit=false]")
+        let assert .Some(base) = marrow.WorldRead.block_state_id("${prefix}[position=bottom,waterlogged=false,lit=false]")
+        let assert .Some(middle) = marrow.WorldRead.block_state_id("${prefix}[position=middle,waterlogged=false,lit=false]")
+        let assert .Some(top) = marrow.WorldRead.block_state_id("${prefix}[position=top,waterlogged=false,lit=true]")
+        let assert .Some(foreign) = marrow.WorldRead.block_state_id("simplylight:lamp_post_gray[position=middle]")
+        for state in [wet, base, middle, top] { item_mapping(s, state, ev.block_hash) }
+        item_mapping(s, foreign, content.id_hash(NS, "lamp_post_gray"))
+        let passive = ev
+        passive.player_id = 0
+        marrow.sim_set_event_context(s, passive)
+        marrow.WorldWrite.set_block(0, -2, -60, 1, wet)
+        on_block_place()
+        assert marrow.WorldRead.get_block(0, -2, -60, 1) == wet
+        assert marrow.WorldRead.get_block(0, -2, -59, 1) == 0
+        marrow.sim_set_event_context(s, ev)
+        let parts = [base, middle, top]
+        for part in 0i32..3i32 {
+            marrow.WorldWrite.set_block(0, -2, -60, 1, wet)
+            on_block_place()
+            for i in 0i32..3i32 {
+                assert marrow.WorldRead.get_block(0, -2, -60 + i, 1) == parts[i.to_u64()]
+            }
+            marrow.WorldWrite.set_block(0, -2, -60 + part, 1, 0)
+            on_block_break_committed(marrow.BlockBreakCommittedEvent {
+                dim: 0, x: -2, y: -60 + part, z: 1, player_id: 0, state_id: parts[part.to_u64()],
+                block_hash: ev.block_hash, held_item_hash: 0, held_meta_id: 0, flags: 0,
+            })
+            for i in 0i32..3i32 { assert marrow.WorldRead.get_block(0, -2, -60 + i, 1) == 0 }
+        }
+        marrow.WorldWrite.set_block(0, -2, -59, 1, foreign)
+        marrow.WorldWrite.set_block(0, -2, -58, 1, base)
+        on_block_break_committed(marrow.BlockBreakCommittedEvent {
+            dim: 0, x: -2, y: -60, z: 1, player_id: 0, state_id: base, block_hash: ev.block_hash,
+            held_item_hash: 0, held_meta_id: 0, flags: 0,
+        })
+        assert marrow.WorldRead.get_block(0, -2, -59, 1) == foreign
+        assert marrow.WorldRead.get_block(0, -2, -58, 1) == base
+    }
+}
+
+test "edge placement samples the wall face toward it once and preserves source water" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    marrow.sim_set_content_pack(s, fixtures())
+    marrow.sim_register_block_state(s, 52, "minecraft:stone", true, marrow.BLOCK_STURDY_SOUTH | marrow.BLOCK_STURDY_WEST, 1.5, [])
+    let ev = marrow.event_context_empty()
+    ev.player_id = 1
+    ev.block_hash = content.id_hash(NS, "edge_light_top_red")
+    marrow.sim_set_event_context(s, ev)
+    provide { marrow.SimHost(s) } {
+        let assert .Some(edge) = marrow.WorldRead.block_state_id("simplylight:edge_light_top_red[waterlogged=true]")
+        item_mapping(s, edge, ev.block_hash)
+        marrow.WorldWrite.set_block(0, 0, 0, 0, edge)
+        let around = [0i32,0,-1, 0,0,1, -1,0,0, 1,0,0]
+        let _ = marrow.WorldWrite.set_blocks(0, around, [52u32; 4])
+        on_block_place()
+        let _ = marrow.WorldWrite.set_blocks(0, around, [0u32; 4])
+        let assert .Some(expected) = marrow.WorldRead.block_state_id(
+            "simplylight:edge_light_top_red[east=true,north=true,south=false,waterlogged=true,west=false]")
+        assert marrow.WorldRead.get_block(0, 0, 0, 0) == expected
+    }
+}
+
+test "only signal directed into the lamp or strongly into an adjacent conductor counts" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    marrow.sim_set_content_pack(s, fixtures())
+    let p = Cell { dim: 0, x: 0, y: 0, z: 0 }
+    marrow.sim_set_chunk_loaded(s, 0, 0, 0, true)
+    marrow.sim_set_chunk_loaded(s, 0, -1, 0, true)
+    marrow.sim_set_chunk_loaded(s, 0, 0, -1, true)
+    let source = marrow.RedstoneCell {
+        flags: marrow.RWE_CELL_IN_BOUNDS | marrow.RWE_CELL_SIGNAL_SOURCE, power: 0, weak_packed: 0, strong_packed: 0,
+    }
+    provide { marrow.SimHost(s) } {
+        let assert .Some(on) = marrow.WorldRead.block_state_id("simplylight:illuminant_yellow_block_on[lit=true]")
+        let assert .Some(off) = marrow.WorldRead.block_state_id("simplylight:illuminant_yellow_block_on[lit=false]")
+        let ev = marrow.block_hook_event_empty()
+        ev.kind = marrow.BEV_NEIGHBOR_CHANGED
+        ev.block_hash = content.id_hash(NS, "illuminant_yellow_block_on")
+        for dir in 0u8..6u8 {
+            let d = dir.to_u64()
+            let x = [0i32,0,0,0,-1,1]
+            let y = [-1i32,1,0,0,0,0]
+            let z = [0i32,0,-1,1,0,0]
+            let q = Cell { dim: 0, x: x[d], y: y[d], z: z[d] }
+            marrow.sim_rwe_set_cell(s, 0, q.x, q.y, q.z, source)
+            marrow.sim_set_redstone_signal(s, 0, q.x, q.y, q.z, dir, 15, 0)
+            assert !powered(p)
+            marrow.sim_set_redstone_signal(s, 0, q.x, q.y, q.z, dir ^ 1u8, 1, 0)
+            assert powered(p)
+            marrow.WorldWrite.set_block(0, 0, 0, 0, on)
+            ev.state = on
+            marrow.sim_set_block_event(s, .Some(ev))
+            on_block_event()
+            assert marrow.WorldRead.get_block(0, 0, 0, 0) == off
+            marrow.sim_set_redstone_signal(s, 0, q.x, q.y, q.z, dir ^ 1u8, 0, 0)
+            ev.state = off
+            marrow.sim_set_block_event(s, .Some(ev))
+            on_block_event()
+            assert marrow.WorldRead.get_block(0, 0, 0, 0) == on
+        }
+        let stone = source
+        stone.flags = marrow.RWE_CELL_IN_BOUNDS | marrow.RWE_CELL_CONDUCTOR
+        marrow.sim_rwe_set_cell(s, 0, 1, 0, 0, stone)
+        marrow.sim_set_redstone_signal(s, 0, 1, 1, 0, 0, 15, 0)
+        assert !powered(p)
+        marrow.sim_set_redstone_signal(s, 0, 1, 1, 0, 0, 15, 15)
+        assert powered(p)
+    }
+}
+
+test "rods default to X, orient to the clicked axis and displace existing water" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    marrow.sim_set_content_pack(s, fixtures())
+    let ev = marrow.event_context_empty()
+    ev.block_hash = content.id_hash(NS, "rodlamp_black")
+    ev.player_id = 1
+    provide { marrow.SimHost(s) } {
+        let assert .Some(initial) = marrow.WorldRead.block_state_id("simplylight:rodlamp_black")
+        let assert .Some(wet) = marrow.WorldRead.block_state_id("simplylight:rodlamp_black[waterlogged=true]")
+        item_mapping(s, wet, ev.block_hash)
+        let axes = ["y", "y", "z", "z", "x", "x"]
+        for i in 0u8..6u8 {
+            ev.face = i
+            marrow.sim_set_event_context(s, ev)
+            marrow.WorldWrite.set_block(0, 0, 0, 0, wet)
+            on_block_place()
+            let expected = "simplylight:rodlamp_black[axis=${axes[i.to_u64()]},waterlogged=false]"
+            let assert .Some(id) = marrow.WorldRead.block_state_id(expected)
+            assert (id == initial) == (i >= 4)
+            assert marrow.WorldRead.get_block(0, 0, 0, 0) == id
+        }
+    }
+}

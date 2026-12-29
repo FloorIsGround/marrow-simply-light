@@ -1,0 +1,22 @@
+namespace simplylight
+
+// All colors share the family's instructions. Use Minecraft's translation
+// fallback and its normal tooltip layout, including any attribute lines.
+pub fn on_item_tooltip() needs { marrow.Ui } {
+    let .Some(ctx) = marrow.Ui.tooltip_context() else { return }
+    if ctx.kind != marrow.TOOLTIP_KIND_LINES || (ctx.flags & marrow.TOOLTIP_FLAG_HIDE_TOOLTIP) != 0 {
+        return
+    }
+    let f = family_of(ctx.item_hash)
+    if f == .Other { return }
+    let style = marrow.TOOLTIP_STYLE_TRANSLATABLE | marrow.TOOLTIP_STYLE_AFTER_TITLE
+    if (ctx.flags & marrow.TOOLTIP_FLAG_SHIFT) == 0 {
+        let _ = marrow.Ui.tooltip_add_line("simplylight.shift", 0x555555FF, style)
+        return
+    }
+    let name = lamp_id(f, "white")
+    let _ = marrow.Ui.tooltip_add_line("block.simplylight.${name}.info", 0xAAAAAAFF, style)
+    if f != .Fixture {
+        let _ = marrow.Ui.tooltip_add_line("block.simplylight.${name}.info2", 0xAAAAAAFF, style)
+    }
+}

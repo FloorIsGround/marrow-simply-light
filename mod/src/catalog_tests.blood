@@ -1,0 +1,96 @@
+namespace simplylight
+
+priv fn fixtures() -> Vec<u8> {
+    let pack = content.ContentPackBuilder.new()
+    register_content(mut pack)
+    content.ContentPackBuilder.finish(move pack)
+}
+
+test "every color registers ten paired block items, all dispatched by the engine hash" {
+    let raw = fixtures()
+    let assert .Ok(view) = content.ContentPackView.open(raw.view_of())
+    assert view.count(content.TBL_BLOCK) == 160
+    assert view.count(content.TBL_ITEM) == 160
+    assert view.count(content.TBL_CREATIVE_TAB) == 1
+    assert view.item_attr_mod_count() == 30
+    let families = [Family.Lamp, .Inverted, .Slab, .Panel, .Post, .Fixture, .Bulb, .Rod, .Edge, .TopEdge]
+    for f in families {
+        for dye in ["white", "gray", "light_gray", "black", "red", "orange", "yellow", "green",
+                    "lime", "cyan", "light_blue", "blue", "purple", "pink", "magenta", "brown"] {
+            let path = lamp_id(f, dye)
+            let key = content.id_hash(NS, path)
+            assert family_of(key) == f
+            let assert .Some(block) = content.find_block(raw.view_of(), key)
+            let assert .Some(item) = content.find_item(raw.view_of(), key)
+            assert item.category == content.ITEM_BLOCK_ITEM && item.max_stack == 64
+            assert item.tab_id == 0 && block.hardness == 1.0 && block.blast_res == 1.0
+            assert (block.flags & content.BLK_TICKLESS) != 0
+            assert (block.flags & content.BLK_REQUIRES_TOOL) == 0
+            assert ((block.flags & content.BLK_NO_COLLISION) != 0) == (f is .Edge | .TopEdge | .Fixture | .Bulb)
+            assert block.light_level == (if f is .Edge | .TopEdge | .Bulb { 14u8 } else { 15u8 })
+        }
+    }
+    assert family_of(content.id_hash("minecraft", "redstone_lamp")) == .Other
+}
+
+test "all directional shapes match the mounting face in sixteenths" {
+    let fixtures = [
+        pixel_box(6, 14, 6, 10, 16, 10), pixel_box(6, 0, 6, 10, 2, 10),
+        pixel_box(4, 6, 13, 12, 10, 16), pixel_box(4, 6, 0, 12, 10, 3),
+        pixel_box(13, 6, 4, 16, 10, 12), pixel_box(0, 6, 4, 3, 10, 12),
+    ]
+    for face in 0u8..6u8 {
+        assert facing_box(.Fixture, face) == fixtures[face.to_u64()]
+        let slab = facing_box(.Slab, face)
+        let panel = facing_box(.Panel, face)
+        let bulb = facing_box(.Bulb, face)
+        assert content.quarter_box_rotate_facing(slab, face, 1) == pixel_box(0, 0, 0, 16, 8, 16)
+        assert content.quarter_box_rotate_facing(panel, face, 1) == pixel_box(0, 0, 0, 16, 4, 16)
+        assert content.quarter_box_rotate_facing(bulb, face, 1) == pixel_box(6, 0, 6, 10, 5, 10)
+    }
+}
+
+test "every edge union is exactly its one-pixel perimeter including the zero-wall fallback" {
+    for top in [false, true] {
+        for mask in 0u16..16u16 {
+            let boxes = edge_boxes(top, mask)
+            for x in 0i16..16i16 {
+                for z in 0i16..16i16 {
+                    let hit = false
+                    for box in boxes {
+                        assert box.min_y == (if top { 60i16 } else { 0i16 })
+                        assert box.max_y - box.min_y == 4
+                        if box.min_x <= 4 * x && 4 * x < box.max_x && box.min_z <= 4 * z && 4 * z < box.max_z {
+                            hit = true
+                        }
+                    }
+                    let expected = (z == 0 && (mask == 0 || (mask & 1) != 0))
+                        || (z == 15 && (mask == 0 || (mask & 2) != 0))
+                        || (x == 0 && (mask == 0 || (mask & 4) != 0))
+                        || (x == 15 && (mask == 0 || (mask & 8) != 0))
+                    assert hit == expected
+                }
+            }
+        }
+    }
+}
+
+test "lit and dry variants retain distinct post shape keys" {
+    let raw = fixtures()
+    let key = content.id_hash(NS, "lamp_post_blue")
+    for part in 0u16..3u16 {
+        for lit in 0u16..2u16 {
+            let assert .Some((offset, count)) = content.find_block_shape_msh2_by_hash(
+                raw.view_of(), key, 2 * part + lit, content.MSH2_CH_OUTLINE)
+            assert count == (if part == 1 { 2u32 } else { 3u32 })
+            let assert .Some(first) = content.msh2_read_box(raw.view_of(), offset, 0)
+            assert first.min_y == 0
+        }
+    }
+}
+
+test "powered and inverted lamp truth tables" (seed: u64, mut t: std.Tape) {
+    let on = (t.pick(16) + seed) % 16 != 0
+    assert powered_light(.Lamp, on) == on
+    assert powered_light(.Inverted, on) == !on
+}

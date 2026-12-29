@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "simplylight:block/illuminant_pink_block"
+    },
+    "lit=true": {
+      "model": "simplylight:block/illuminant_pink_block_on"
+    }
+  }
+}

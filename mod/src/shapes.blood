@@ -1,0 +1,72 @@
+namespace simplylight
+
+// Shape keys use direction or axis ordinals directly. Post keys also carry
+// the built-in lit bit before the two position bits. Water never changes a box.
+priv fn pixel_box(x: i16, y: i16, z: i16, x1: i16, y1: i16, z1: i16) -> content.QuarterBox {
+    content.QuarterBox.from_pixels(x, y, z, x1, y1, z1)
+}
+
+priv fn facing_box(f: Family, face: u8) -> content.QuarterBox {
+    if f == .Fixture && face >= 2u8 {
+        let wall = pixel_box(4, 6, 0, 12, 10, 3)
+        return content.quarter_box_rotate_facing(wall, content.FACE_SOUTH, face)
+    }
+    let up = match f {
+        .Slab => pixel_box(0, 0, 0, 16, 8, 16),
+        .Panel => pixel_box(0, 0, 0, 16, 4, 16),
+        .Bulb => pixel_box(6, 0, 6, 10, 5, 10),
+        _ => pixel_box(6, 0, 6, 10, 2, 10),
+    }
+    content.quarter_box_rotate_facing(up, content.FACE_UP, face)
+}
+
+priv fn edge_boxes(top: bool, mask: u16) -> Vec<content.QuarterBox> {
+    let sides = visible_edges(mask)
+    let y: i16 = if top { 15 } else { 0 }
+    let boxes = Vec.with_capacity<content.QuarterBox>(4)
+    if sides & 1u16 != 0 { boxes.push(pixel_box(0, y, 0, 16, y + 1, 1)) }
+    if sides & 2u16 != 0 { boxes.push(pixel_box(0, y, 15, 16, y + 1, 16)) }
+    if sides & 4u16 != 0 { boxes.push(pixel_box(0, y, 0, 1, y + 1, 16)) }
+    if sides & 8u16 != 0 { boxes.push(pixel_box(15, y, 0, 16, y + 1, 16)) }
+    move boxes
+}
+
+priv fn add_shape(mut pack: content.ContentPackBuilder, path: str, key: u16, boxes: [content.QuarterBox]) {
+    let _ = pack.set_block_shape_msh2(NS, path, key, boxes)
+}
+
+priv fn add_shapes(mut pack: content.ContentPackBuilder, f: Family, path: str) {
+    if f is .Lamp | .Inverted { return }
+    if f is .Edge | .TopEdge {
+        for mask in 0u16..16u16 {
+            let boxes = edge_boxes(f == .TopEdge, mask)
+            add_shape(mut pack, path, mask, boxes.view_of())
+        }
+    } else if f == .Post {
+        for lit in 0u16..2u16 {
+            add_shape(mut pack, path, lit, [
+                pixel_box(3, 0, 3, 13, 2, 13), pixel_box(4, 2, 4, 12, 4, 12),
+                pixel_box(6, 4, 6, 10, 16, 10),
+            ])
+            add_shape(mut pack, path, 2u16 | lit, [
+                pixel_box(6, 0, 6, 10, 16, 10), pixel_box(5, 10, 5, 11, 16, 11),
+            ])
+            add_shape(mut pack, path, 4u16 | lit, [
+                pixel_box(6, 0, 6, 10, 16, 10), pixel_box(5, 5, 5, 11, 16, 11),
+                pixel_box(3, 6, 3, 13, 16, 13),
+            ])
+        }
+    } else if f == .Rod {
+        add_shape(mut pack, path, 0, [pixel_box(0, 7, 7, 16, 9, 9)])
+        add_shape(mut pack, path, 1, [pixel_box(7, 0, 7, 9, 16, 9)])
+        add_shape(mut pack, path, 2, [pixel_box(7, 7, 0, 9, 9, 16)])
+    } else {
+        for face in 0u8..6u8 {
+            add_shape(mut pack, path, face.to_u16(), [facing_box(f, face)])
+        }
+    }
+    if !collides(f) {
+        let _ = pack.set_block_shape_msh2_channel(NS, path, content.MSH2_STATE_DEFAULT,
+            content.MSH2_CH_COLLISION, [])
+    }
+}

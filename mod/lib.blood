@@ -1,0 +1,114 @@
+namespace simplylight
+
+priv fn item_def() -> content.ItemDef {
+    content.ItemDef {
+        id_hash: 0, name_off: 0, name_len: 0,
+        max_stack: 64, durability: 0, rarity: content.RARITY_COMMON, category: content.ITEM_BLOCK_ITEM,
+        attack_dmg: 0.0, attack_speed: 0.0, mining_speed: 0.0, harvest_tier: 0, enchantability: 0,
+        armor_slot: content.ARMOR_NONE, armor_pts: 0.0, toughness: 0.0, knockback_res: 0.0,
+        energy_cap: 0, nutrition: 0, saturation: 0.0, flags: 0,
+        block_id: 0, model_id: 0, tab_id: content.CREATIVE_TAB_UNASSIGNED,
+    }
+}
+
+priv fn block_def(f: Family) -> content.BlockDef {
+    let flags = content.BLK_TICKLESS
+    let bits: u16 = 0
+    if f is .Lamp | .Inverted {
+        bits = content.STATE_LIT
+    } else {
+        bits = content.STATE_WATERLOGGED
+        flags |= content.BLK_WATERLOGGABLE | content.BLK_SUB_BOX_SHAPE
+        if f is .Slab | .Panel | .Fixture | .Bulb {
+            bits |= content.STATE_FACING_6
+            flags |= content.BLK_FACE_CLICKED_OUTWARD
+        } else if f == .Post {
+            bits |= content.STATE_LIT
+        }
+    }
+    if collides(f) {
+        flags |= content.BLK_OPAQUE
+    } else {
+        flags |= content.BLK_NO_COLLISION
+    }
+    // Marrow exposes one map color per block. Use the unpowered appearance.
+    let color: u32 = match f {
+        .Lamp | .Post => 0xFF191919,
+        .Inverted => 0xFF999999,
+        .Rod => 0xFFD1B1A1,
+        _ => 0,
+    }
+    content.BlockDef {
+        id_hash: 0, name_off: 0, name_len: 0, hardness: 1.0, blast_res: 1.0,
+        light_level: maximum_light(f), min_tool_tier: content.TOOL_TIER_HAND,
+        tool_kind_mask: content.TOOL_PICKAXE, render_layer: content.RENDER_SOLID,
+        flags: flags, state_bits: bits, model_id: 0, loot_table_id: 0, map_color: color,
+    }
+}
+
+priv fn lamp(mut pack: content.ContentPackBuilder, f: Family, path: str) {
+    pack.add_block(NS, path, block_def(f))
+    pack.add_item_in_tab(NS, path, item_def(), NS, "lights")
+    if f is .Lamp | .Inverted {
+        let extras = content.block_extras_default()
+        extras.flags = content.MBLX_NEIGHBOR_EVENT
+        if f == .Inverted { extras.flags |= content.MBLX_DEFAULT_LIT }
+        let _ = pack.set_block_extras(NS, path, extras)
+    } else if f == .Post {
+        let extras = content.block_extras_default()
+        extras.flags = content.MBLX_PLACE_CHECK
+        extras.push_reaction = content.PUSH_POPPED
+        // The original dyed posts double as melee weapons. The white one does not.
+        if path != "lamp_post" {
+            pack.add_item_attribute_modifier(NS, path, "minecraft:attack_damage",
+                "minecraft:base_attack_damage", 4.0, content.ITEM_ATTR_OP_ADD_VALUE, content.SLOT_GROUP_MAINHAND)
+            pack.add_item_attribute_modifier(NS, path, "minecraft:attack_speed",
+                "minecraft:base_attack_speed", -2.0, content.ITEM_ATTR_OP_ADD_VALUE, content.SLOT_GROUP_MAINHAND)
+        }
+        let _ = pack.set_block_extras(NS, path, extras)
+        let _ = pack.set_block_state_props(NS, path, [content.id_hash(NS, "position")])
+    } else if f == .Rod {
+        let _ = pack.set_block_state_props(NS, path, [content.id_hash(NS, "axis")])
+    } else if f is .Edge | .TopEdge {
+        let _ = pack.set_block_state_props(NS, path, [
+            content.id_hash(NS, "north"), content.id_hash(NS, "south"),
+            content.id_hash(NS, "west"), content.id_hash(NS, "east"),
+        ])
+    }
+    add_shapes(mut pack, f, path)
+}
+
+/// Register real block items, fixed shapes and native light levels before the world loads.
+pub fn register_content(mut pack: content.ContentPackBuilder) {
+    pack.add_creative_tab_with_icon(NS, "lights", "itemGroup.simplylight", content.CreativeTabDef {
+        id_hash: 0, name_off: 0, name_len: 0, title_off: 0, title_len: 0,
+        icon_item_id: content.CREATIVE_TAB_ICON_NONE, sort_order: 0, flags: 0,
+    }, NS, "illuminant_block_on")
+    // The reference defaults to X on bare state creation. STATE_AXIS defaults to Y.
+    pack.add_state_prop(NS, "axis", "", content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind: content.PROP_AXIS, bit_width: 2, value_count: 3, min_val: 0, default_val: 0,
+    })
+    pack.add_state_prop(NS, "position", "bottom,middle,top", content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind: content.PROP_ENUM, bit_width: 2, value_count: 3, min_val: 0, default_val: 0,
+    })
+    for side in 0u8..4u8 {
+        pack.add_state_prop(NS, wall_name(side), "", content.StatePropSpec {
+            id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+            kind: content.PROP_BOOL, bit_width: 1, value_count: 2, min_val: 0, default_val: 0,
+        })
+    }
+    let families = [Family.Lamp, .Inverted, .Slab, .Panel, .Fixture, .Bulb, .Rod, .Post, .Edge, .TopEdge]
+    for color in ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
+                  "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"] {
+        for f in families {
+            lamp(mut pack, f, lamp_id(f, color))
+        }
+    }
+}
+
+/// Emitted once per load. All world behavior runs in placement, neighbor and break callbacks.
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(.Info, "Simply Light 0.1.0 ready")
+}

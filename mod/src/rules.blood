@@ -1,0 +1,60 @@
+namespace simplylight
+
+@derive(Copy, Eq)
+priv enum Family {
+    Lamp, Inverted, Slab, Panel, Fixture, Bulb, Rod, Post, Edge, TopEdge, Other,
+}
+
+priv const NS: str = "simplylight"
+
+priv fn lamp_id(f: Family, color: str) -> str {
+    let suffix = if color == "white" { "" } else { "_$color" }
+    match f {
+        .Lamp => "illuminant${suffix}_block",
+        .Inverted => "illuminant${suffix}_block_on",
+        .Slab => "illuminant_slab$suffix",
+        .Panel => "illuminant_panel$suffix",
+        .Fixture => "wall_lamp$suffix",
+        .Bulb => "lightbulb$suffix",
+        .Rod => "rodlamp$suffix",
+        .Post => "lamp_post$suffix",
+        .Edge => "edge_light$suffix",
+        .TopEdge => "edge_light_top$suffix",
+        .Other => "",
+    }
+}
+
+priv fn maximum_light(f: Family) -> u8 {
+    if f is .Bulb | .Edge | .TopEdge { 14u8 } else { 15u8 }
+}
+
+priv fn collides(f: Family) -> bool {
+    !(f is .Fixture | .Bulb | .Edge | .TopEdge)
+}
+
+priv fn powered_light(f: Family, signal: bool) -> bool {
+    (f == .Inverted) != signal
+}
+
+// The four bits follow Minecraft's horizontal face indices, minus two.
+// With no walls the original model selects all four parts of its perimeter.
+priv fn visible_edges(mask: u16) -> u16 {
+    if mask == 0u16 { 15u16 } else { mask }
+}
+
+priv fn wall_name(side: u8) -> str {
+    match side {
+        0u8 => "north",
+        1u8 => "south",
+        2u8 => "west",
+        _ => "east",
+    }
+}
+
+priv fn post_position(part: i32) -> str {
+    match part {
+        0i32 => "bottom",
+        1i32 => "middle",
+        _ => "top",
+    }
+}

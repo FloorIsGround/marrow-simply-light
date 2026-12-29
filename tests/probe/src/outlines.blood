@@ -1,0 +1,128 @@
+namespace slprobe
+
+// A second representation of the observed shapes. Check occupied sixteenths
+// so differences in the engine's decomposition of overlapping boxes don't matter.
+priv fn centered(value: i32, width: i32) -> bool {
+    value >= 8 - width / 2 && value < 8 + width / 2
+}
+
+priv fn expected_at(family: u32, orientation: u32, x: i32, y: i32, z: i32) -> bool {
+    if family < 2 { return true }
+    if family < 6 {
+        let depth = [15 - y, y, 15 - z, z, 15 - x, x][orientation.to_u64()]
+        if family == 2 { return depth < 8 }
+        if family == 3 { return depth < 4 }
+        let u = if orientation < 4 { x } else { z }
+        let v = if orientation < 2 { z } else { y }
+        if family == 5 { return depth < 5 && centered(u, 4) && centered(v, 4) }
+        if orientation < 2 { return depth < 2 && centered(u, 4) && centered(v, 4) }
+        return depth < 3 && centered(u, 8) && centered(v, 4)
+    }
+    if family == 6 {
+        return (orientation == 0 || centered(x, 2)) && (orientation == 1 || centered(y, 2))
+            && (orientation == 2 || centered(z, 2))
+    }
+    if family == 7 {
+        let width: i32 = if orientation == 0 {
+            if y < 2 { 10 } else if y < 4 { 8 } else { 4 }
+        } else if orientation == 1 {
+            if y < 10 { 4 } else { 6 }
+        } else {
+            if y < 5 { 4 } else if y == 5 { 6 } else { 10 }
+        }
+        return centered(x, width) && centered(z, width)
+    }
+    let mask = if orientation == 0 { 15u32 } else { orientation }
+    let height: i32 = if family == 8 { 0 } else { 15 }
+    y == height && ((z == 0 && mask & 1 != 0) || (z == 15 && mask & 2 != 0)
+        || (x == 0 && mask & 4 != 0) || (x == 15 && mask & 8 != 0))
+}
+
+priv fn shape(name: str, family: u32, orientation: u32) -> u32
+    needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(id) = marrow.WorldRead.block_state_id("simplylight:$name") else { return 0 }
+    let flags = marrow.SET_BLOCK_KNOWN_SHAPE | marrow.SET_BLOCK_UPDATE_CLIENTS | marrow.SET_BLOCK_SUPPRESS_DROPS
+    if !marrow.WorldWrite.set_block_flags(0, 10, 226, 10, id, flags) { return 0 }
+    let buf = [0.0f32; 96]
+    let count = marrow.WorldRead.block_outline_boxes(0, 10, 226, 10, mut buf)
+    if count == 0 || count > 16 {
+        marrow.Core.log(.Error, "SL_FAIL outline $name count=$count")
+        return 0
+    }
+    if compare_boxes(buf, count, name, family, orientation, "outline") == 0 { return 0 }
+    let facts = [marrow.block_facts_empty(); 1]
+    if marrow.WorldRead.block_facts([id], mut facts) != 1 { return 0 }
+    let n = facts[0].box_count
+    if family == 4 || family == 5 || family >= 8 {
+        if n != 0 { marrow.Core.log(.Error, "SL_FAIL unexpected collision $name"); return 0 }
+    } else {
+        if n == 0 || n > 16 { return 0 }
+        let got = marrow.WorldRead.block_boxes(facts[0].first_box, mut buf[0u64..n.to_u64() * 6u64])
+        if got != n || compare_boxes(buf, n, name, family, orientation, "collision") == 0 { return 0 }
+    }
+    let .Some(sounds) = marrow.WorldRead.block_sounds(id) else { return 0 }
+    if sounds.break_hash != content.id_hash("minecraft", "block.stone.break") {
+        marrow.Core.log(.Error, "SL_FAIL sound $name break=${sounds.break_hash}")
+        return 0
+    }
+    let pick = content.id_hash("minecraft", "diamond_pickaxe")
+    let pick_flags = marrow.WorldRead.block_tool_check_for(pick, 0, id)
+    let hand_flags = marrow.WorldRead.block_tool_check_for(0, 0, id)
+    if (pick_flags & marrow.TOOL_CHECK_FAST_TOOL) == 0 || (hand_flags & marrow.TOOL_CHECK_CAN_HARVEST) == 0 {
+        marrow.Core.log(.Error, "SL_FAIL tools $name pick=$pick_flags hand=$hand_flags")
+        return 0
+    }
+    1
+}
+
+priv fn compare_boxes(buf: [f32], count: u32, name: str, family: u32, orientation: u32, channel: str)
+    -> u32 needs { marrow.Core } {
+    let actual = [false; 4096]
+    for i in 0u64..count.to_u64() {
+        let b = [0i32; 6]
+        for j in 0u64..6u64 {
+            let value = buf[i * 6 + j] * 16.0f32
+            if !(value >= 0.0 && value <= 16.0) || value.to_i32().to_f32() != value { return 0 }
+            b[j] = value.to_i32()
+        }
+        for x in b[0]..b[3] {
+            for y in b[1]..b[4] {
+                for z in b[2]..b[5] { actual[(x * 256 + y * 16 + z).to_u64()] = true }
+            }
+        }
+    }
+    for i in 0i32..4096i32 {
+        let x = i / 256
+        let y = (i / 16) % 16
+        let z = i % 16
+        if actual[i.to_u64()] != expected_at(family, orientation, x, y, z) {
+            marrow.Core.log(.Error, "SL_FAIL $channel $name at $x $y $z")
+            return 0
+        }
+    }
+    1
+}
+
+priv fn outlines() -> u32 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let names = paths("")
+    let faces = ["down", "up", "north", "south", "west", "east"]
+    let axes = ["x", "y", "z"]
+    let parts = ["bottom", "middle", "top"]
+    let n = shape(names[0], 0, 0) + shape(names[1], 1, 0)
+    for f in 2u32..6u32 {
+        for d in 0u32..6u32 {
+            n += shape("${names[f.to_u64()]}[facing=${faces[d.to_u64()]}]", f, d)
+        }
+    }
+    for k in 0u32..3u32 {
+        n += shape("rodlamp[axis=${axes[k.to_u64()]}]", 6, k)
+        n += shape("lamp_post[position=${parts[k.to_u64()]},lit=${k == 2}]", 7, k)
+    }
+    for m in 0u32..16u32 {
+        let props = "north=${(m & 1) != 0},south=${(m & 2) != 0},west=${(m & 4) != 0},east=${(m & 8) != 0}"
+        n += shape("edge_light[$props]", 8, m)
+        n += shape("edge_light_top[$props]", 9, m)
+    }
+    let _ = marrow.WorldWrite.set_block_flags(0, 10, 226, 10, 0, marrow.SET_BLOCK_UPDATE_CLIENTS)
+    n
+}

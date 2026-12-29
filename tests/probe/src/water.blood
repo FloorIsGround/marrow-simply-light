@@ -1,0 +1,38 @@
+namespace slprobe
+
+// The live BucketPickup and LiquidBlockContainer calls exercise a different
+// path from placing a block item into water. Check each post part separately.
+priv fn round_trip(name: str) -> u32 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(dry) = marrow.WorldRead.block_state_id("simplylight:$name") else { return 0 }
+    let flags = marrow.SET_BLOCK_UPDATE_CLIENTS | marrow.SET_BLOCK_KNOWN_SHAPE | marrow.SET_BLOCK_SUPPRESS_DROPS
+    if !marrow.WorldWrite.set_block_flags(0, 10, 226, 10, dry, flags) { return 0 }
+    let water = content.id_hash("minecraft", "water")
+    let rc = marrow.WorldWrite.fluid_place_block(0, 10, 226, 10, water, 0)
+    if rc != marrow.FLUID_PLACE_WATERLOGGED {
+        marrow.Core.log(.Error, "SL_FAIL water fill $name returned $rc")
+        return 0
+    }
+    let .Some(bucket) = marrow.WorldWrite.fluid_pickup_block(0, 10, 226, 10, false) else {
+        marrow.Core.log(.Error, "SL_FAIL pickup $name")
+        return 0
+    }
+    if bucket.bucket_item_hash != content.id_hash("minecraft", "water_bucket")
+           || bucket.amount_mb != 1000 || bucket.fluid_hash != water {
+        marrow.Core.log(.Error, "SL_FAIL bucket contents $name")
+        return 0
+    }
+    let buf = [0.0f32; 6]
+    if marrow.WorldRead.block_outline_boxes(0, 10, 226, 10, mut buf) == 0 { return 0 }
+    1
+}
+
+priv fn buckets() -> u32 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let n = 0u32
+    for name in ["illuminant_slab", "illuminant_panel", "rodlamp", "edge_light", "edge_light_top",
+                 "wall_lamp", "lightbulb", "lamp_post[position=bottom]", "lamp_post[position=middle]",
+                 "lamp_post[position=top,lit=true]"] {
+        n += round_trip(name)
+    }
+    let _ = marrow.WorldWrite.set_block_flags(0, 10, 226, 10, 0, marrow.SET_BLOCK_UPDATE_CLIENTS)
+    n
+}

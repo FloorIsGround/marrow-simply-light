@@ -1,0 +1,12 @@
+{
+  "parent": "simplylight:block/lightbulb",
+  "ambientocclusion": false,
+  "textures": {
+    "main": "simplylight:block/omni/omni_pink",
+    "particle": "simplylight:block/omni/omni_pink",
+    "glass": {
+      "sprite": "simplylight:block/omni/omni_pink",
+      "force_translucent": true
+    }
+  }
+}

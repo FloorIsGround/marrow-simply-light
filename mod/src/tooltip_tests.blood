@@ -1,0 +1,43 @@
+namespace simplylight
+
+priv fn tooltip_lines(item: u64, flags: u32, kind: u8) -> Vec<str> {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let ctx = marrow.tooltip_context_empty()
+    ctx.kind = kind
+    ctx.count = 1
+    ctx.item_hash = item
+    ctx.flags = flags
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        marrow.sim_set_tooltip_context(mut st, .Some(ctx))
+    })
+    provide { marrow.SimHost(s) } { on_item_tooltip() }
+    std.sync.Shared.with_mutex<marrow.SimState, Vec<str>>(s, |mut st: marrow.SimState| {
+        let result = Vec.with_capacity<str>(2)
+        assert st.tooltip.suppress_mask == 0 && st.tooltip.hidden_components.len() == 0
+        for line in st.tooltip.lines {
+            assert line.flags == (marrow.TOOLTIP_STYLE_TRANSLATABLE | marrow.TOOLTIP_STYLE_AFTER_TITLE)
+            result.push(line.text.clone())
+        }
+        move result
+    })
+}
+
+test "native tooltip routes colored items to the right family and respects hidden tooltips" {
+    let lamp = content.id_hash(NS, "lamp_post_light_blue")
+    let kind = marrow.TOOLTIP_KIND_LINES
+    let shift = marrow.TOOLTIP_FLAG_SHIFT
+    let prompt = tooltip_lines(lamp, 0, kind)
+    assert prompt.len() == 1 && prompt[0] == "simplylight.shift"
+    let help = tooltip_lines(lamp, shift, kind)
+    assert help.len() == 2 && help[0] == "block.simplylight.lamp_post.info"
+    assert help[1] == "block.simplylight.lamp_post.info2"
+    let fixture = tooltip_lines(content.id_hash(NS, "wall_lamp_pink"), shift, kind)
+    assert fixture.len() == 1 && fixture[0] == "block.simplylight.wall_lamp.info"
+    let other = tooltip_lines(content.id_hash("minecraft", "torch"), 0, kind)
+    assert other.len() == 0
+    let hidden = tooltip_lines(lamp, marrow.TOOLTIP_FLAG_HIDE_TOOLTIP | shift, kind)
+    assert hidden.len() == 0
+    let name = tooltip_lines(lamp, shift, marrow.TOOLTIP_KIND_NAME)
+    assert name.len() == 0
+}
