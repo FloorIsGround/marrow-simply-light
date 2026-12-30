@@ -1,0 +1,25 @@
+{
+  "layers": [
+    {
+      "kind": "code",
+      "file": "simply-light-0.1.0.marrow",
+      "blake3": "c9ebef5503d077edf90fc5ba156a8c41d270ff619f91b187886d4c504a05226b",
+      "size": 89726,
+      "entries": 15,
+      "sha256": "fef563fce29d45d5c6cea9f6b3c200e2329f55de699d8fa310457a5bc27718da"
+    },
+    {
+      "kind": "assets",
+      "file": "simply-light-assets-668673d9.zip",
+      "blake3": "668673d938375165958b9799a12156096afbbeeb43ec8b93575a2bb7d31c0895",
+      "size": 582698,
+      "entries": 1221,
+      "sha256": "248421b2e4f1050c1711a82614c32df9f02fe8dc072d1d4b93f1fbe4a09a32b5"
+    }
+  ],
+  "gameplay_sha256": {
+    "spectrum": "85c126f1622b45591d3374a9e1c5ded448e13f1aeeb49afb746ea5868c99b6f4",
+    "unpowered": "94539856cbcee84a50e7c0df2d95017000d4bc2825b02c322e10fde636e62201",
+    "posts": "55e4869e0256c1658e8cdf1093c79ab31a56b9de7883320afe2900a0185d06d1"
+  }
+}

@@ -2,6 +2,26 @@
 
 An unofficial Blood port of [Flanks255’s Simply Light](https://www.curseforge.com/minecraft/mc-mods/simply-light) for Minecraft **26.4.1** and **Marrow 0.3.25**. The mod adds 160 lights, with ten designs in each of the sixteen dye colors. It uses the original MIT-licensed block textures and adapted models.
 
+<!-- release-gallery -->
+![Redstone lights all sixteen colors of illuminant blocks at the end of the hall.](docs/media/spectrum.png)
+
+[Download 0.1.0](https://github.com/FloorIsGround/marrow-simply-light/releases/tag/v0.1.0) · Install on both client and server · [Release checks](release/README.md)
+
+<details>
+<summary>More gameplay screenshots</summary>
+
+![The same wall without redstone power. The posts, floor lights and rods stay on.](docs/media/unpowered.png)
+
+The same wall without redstone power. The posts, floor lights and rods stay on.
+
+![Orange and light blue lamp posts line the aisle beneath magenta rods.](docs/media/posts.png)
+
+Orange and light blue lamp posts line the aisle beneath magenta rods.
+
+</details>
+
+<!-- /release-gallery -->
+
 ## Playing
 
 The **Simply Light** creative tab contains the complete set. Hover over a light and hold Shift for placement or power instructions. The colors belong to the materials. Light levels use Minecraft’s own light engine.
