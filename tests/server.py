@@ -24,8 +24,8 @@ def main() -> None:
            "--kind", "server", "--out-dir", str(args.output), "--timeout", "420",
            "--stop-timeout", "100", "--cmd-delay", "0.6", "--post-cmd-wait", "2",
            "--level-type", "default", "--level-seed", "42",
-           "--expect-log", "Simply Light 0.1.0 ready", "--forbid-log", ERRORS,
-           "--restart", "--restart-expect-log", "Simply Light 0.1.0 ready",
+           "--expect-log", "Simply Light 0.1.1 ready", "--forbid-log", ERRORS,
+           "--restart", "--restart-expect-log", "Simply Light 0.1.1 ready",
            "--restart-forbid-log", ERRORS]
     stage = ""
 

@@ -405,7 +405,7 @@ def main():
             continue
         run = ["marrow-fleet", "run", "--hosts", args.hosts, "--schedule", "queue", "--max-concurrency", "1",
                "--marrow-runtime", "0.3.25", "--mod", str(ROOT / "mod"), "--kind", "client", "--scenario", str(path),
-               "--expect-log", "Simply Light 0.1.0 ready", "--forbid-log", FAIL,
+               "--expect-log", "Simply Light 0.1.1 ready", "--forbid-log", FAIL,
                "--timeout", "480", "--out-dir", str(args.output / name)]
         for step in json.loads(path.read_text())["steps"]:
             if step["type"] == "screenshot":

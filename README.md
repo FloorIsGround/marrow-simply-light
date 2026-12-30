@@ -1,6 +1,6 @@
 # Simply Light for Marrow
 
-An unofficial Blood port of [Flanks255’s Simply Light](https://www.curseforge.com/minecraft/mc-mods/simply-light) for Minecraft **26.4.1** and **Marrow 0.3.25**. The mod adds 160 lights, with ten designs in each of the sixteen dye colors. It uses the original MIT-licensed block textures and adapted models.
+An unofficial Blood port of [Flanks255’s Simply Light](https://www.curseforge.com/minecraft/mc-mods/simply-light) for Minecraft **26.4.1** and **Marrow 0.3.26**. The mod adds 160 lights, with ten designs in each of the sixteen dye colors. It uses the original MIT-licensed block textures and adapted models.
 
 <!-- release-gallery -->
 ![Redstone lights all sixteen colors of illuminant blocks at the end of the hall.](docs/media/spectrum.png)
@@ -21,6 +21,10 @@ Orange and light blue lamp posts line the aisle beneath magenta rods.
 </details>
 
 <!-- /release-gallery -->
+
+## Heightmaps in 0.1.1
+
+The 96 colliding blocks across all 16 colors now count toward motion heightmaps. This includes both solid lamp families, slabs, panels, rods and posts. Fixtures, bulbs and both edge lights still allow movement through them. The tag adds to Minecraft’s defaults. In an existing world, an old heightmap can persist until a block update causes the column to be recalculated.
 
 ## Playing
 

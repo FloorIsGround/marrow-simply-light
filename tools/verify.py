@@ -21,7 +21,7 @@ def require(ok, message):
 def contents():
     source = manifest("inputs.sha256")
     output = manifest("resources.sha256")
-    require(len(source) == 1094 and len(output) == 1222, "unexpected resource counts")
+    require(len(source) == 1094 and len(output) == 1223, "unexpected resource counts")
     require(source.keys() == source_blobs().keys(), "inconsistent source manifests")
     actual = {p.relative_to(MOD).as_posix() for d in ("assets", "data")
               for p in (MOD / d).rglob("*") if p.is_file()} | {"LICENSE-UPSTREAM"}
@@ -155,6 +155,11 @@ def gameplay(tables):
     tags = [tables[DATA + "tags/item/any_" + t + ".json"]["values"] for t in FAMILIES]
     ids = {item for group in tags for item in group}
     require(all(len(t) == 16 for t in tags) and len(ids) == 160, "family tags overlap or omit items")
+    motion = tables["data/minecraft/tags/block/blocks_motion_no_leaves.json"]
+    passable = {b for family in ("fixture", "bulb", "edge_light", "edge_light_top")
+                for b in tables[DATA + "tags/item/any_" + family + ".json"]["values"]}
+    require(motion == {"replace": False, "values": sorted(ids - passable)}
+            and len(motion["values"]) == 96, "incorrect motion heightmap membership")
     require(set(tables["data/minecraft/tags/block/mineable/pickaxe.json"]["values"]) == ids, "pickaxe tag")
     require(tables["data/minecraft/tags/block/wall_post_override.json"]["values"] ==
             ["simplylight:lightbulb"], "wall override tag")

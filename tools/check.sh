@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${MARROW_SDK:?set MARROW_SDK to the Marrow 0.3.25 sdk directory}"
 : "${MARROW_LIB:?set MARROW_LIB to the matching Marrow runtime library}"
-[[ "$(marrow --version)" == 'marrow 0.3.25' ]] || { echo 'Use marrow 0.3.25' >&2; exit 1; }
+[[ "$(marrow --version)" == 'marrow 0.3.2'[56] ]] || { echo 'Use marrow 0.3.25 or 0.3.26' >&2; exit 1; }
 [[ "$(blood --version)" == 'blood 0.0.26 '* ]] || { echo 'Use Blood 0.0.26' >&2; exit 1; }
 python3 "$root/tools/verify.py"
 python3 "$root/tools/dispatch.py" --check

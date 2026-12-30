@@ -1,7 +1,7 @@
 Mod {
     id: "simply-light"
     name: "Simply Light (Unofficial)"
-    version: "0.1.0"
+    version: "0.1.1"
     description: "Sixteen colors of architectural lights, redstone lamps, and three-block posts. Independent Marrow port of Simply Light by Flanks255."
     license: "MIT"
     authors: ["Simply Light for Marrow contributors"]

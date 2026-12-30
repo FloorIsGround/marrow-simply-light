@@ -136,6 +136,10 @@ def convert(raw: dict[str, bytes]) -> dict[str, bytes]:
             if stem == "en_no":
                 path = ASSETS + "lang/nb_no.json"
         out[path] = encode(obj)
+    # Only collision-bearing families participate in the 26.4.1 motion maps.
+    families = ("lamp_off", "lamp_on", "panel", "slab", "rod", "post")
+    solids = sorted(block for f in families for block in tables[DATA + "tags/item/any_" + f + ".json"]["values"])
+    out["data/minecraft/tags/block/blocks_motion_no_leaves.json"] = encode({"replace": False, "values": solids})
     return out
 
 

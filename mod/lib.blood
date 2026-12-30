@@ -110,5 +110,5 @@ pub fn register_content(mut pack: content.ContentPackBuilder) {
 
 /// Emitted once per load. All world behavior runs in placement, neighbor and break callbacks.
 pub fn on_init() needs { marrow.Core } {
-    marrow.Core.log(.Info, "Simply Light 0.1.0 ready")
+    marrow.Core.log(.Info, "Simply Light 0.1.1 ready")
 }
