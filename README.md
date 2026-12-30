@@ -5,7 +5,7 @@ An unofficial Blood port of [Flanks255’s Simply Light](https://www.curseforge.
 <!-- release-gallery -->
 ![Redstone lights all sixteen colors of illuminant blocks at the end of the hall.](docs/media/spectrum.png)
 
-[Download 0.1.0](https://github.com/FloorIsGround/marrow-simply-light/releases/tag/v0.1.0) · Install on both client and server · [Release checks](release/README.md)
+[Download 0.1.1](https://github.com/FloorIsGround/marrow-simply-light/releases/tag/v0.1.1) · Install on both client and server · [Release checks](release/README.md)
 
 <details>
 <summary>More gameplay screenshots</summary>

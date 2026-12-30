@@ -2,24 +2,24 @@
   "layers": [
     {
       "kind": "code",
-      "file": "simply-light-0.1.0.marrow",
-      "blake3": "c9ebef5503d077edf90fc5ba156a8c41d270ff619f91b187886d4c504a05226b",
+      "file": "simply-light-0.1.1.marrow",
+      "blake3": "42363a5346f31cf6b78d7553b1274847d3924cb8bf6fb7d3703ffd73b39af51b",
       "size": 89726,
       "entries": 15,
-      "sha256": "fef563fce29d45d5c6cea9f6b3c200e2329f55de699d8fa310457a5bc27718da"
+      "sha256": "24f4c772ec48eaac88d6b1929ef766a332e95cb1b9f382e004376dbef1196e0b"
     },
     {
       "kind": "assets",
-      "file": "simply-light-assets-668673d9.zip",
-      "blake3": "668673d938375165958b9799a12156096afbbeeb43ec8b93575a2bb7d31c0895",
-      "size": 582698,
-      "entries": 1221,
-      "sha256": "248421b2e4f1050c1711a82614c32df9f02fe8dc072d1d4b93f1fbe4a09a32b5"
+      "file": "simply-light-assets-cf06c828.zip",
+      "blake3": "cf06c82815e008d1060c1ab8ca9fd3fd9fe7da9932cb6e66ec78ce5195221bd1",
+      "size": 583324,
+      "entries": 1222,
+      "sha256": "318ac02d83c9a9119ba7b66efada54f8549154ad3dedd06cc57f2671872b6fb6"
     }
   ],
   "gameplay_sha256": {
-    "spectrum": "85c126f1622b45591d3374a9e1c5ded448e13f1aeeb49afb746ea5868c99b6f4",
-    "unpowered": "94539856cbcee84a50e7c0df2d95017000d4bc2825b02c322e10fde636e62201",
-    "posts": "55e4869e0256c1658e8cdf1093c79ab31a56b9de7883320afe2900a0185d06d1"
+    "spectrum": "7395a85f713582bb005fa1e1944a6def986ae8eb50ca2b577e6b2e6327d3926e",
+    "unpowered": "05638717af0ea184705685c28cdd3e9700b4d786506f5a9c368db048e34be8a7",
+    "posts": "75493ec9ed48a2a668c687d8c68066225087f1508f029de1ffa9a59a2913c497"
   }
 }

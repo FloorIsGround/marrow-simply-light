@@ -3,7 +3,7 @@
   "module": "mod",
   "name": "Simply Light",
   "id": "simply-light",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "side": "both",
   "install": "Install on both client and server",
   "sdk": "^0.3.25",
@@ -22,7 +22,7 @@
   "upstream": "https://www.curseforge.com/minecraft/mc-mods/simply-light/files/6219029",
   "proof": "https://github.com/Flanks255/simplylight/blob/88939c13dc077a2712e593a649c23a295936c844/LICENSE",
   "upstream_license": "MIT",
-  "source_commit": "838e81abd0d186259165123a3e49f0f09eacf7b7",
+  "source_commit": "bb5073471cec334da021a0b43a36b21389365d57",
   "shots": [
     {
       "id": "spectrum",
@@ -43,7 +43,7 @@
   "authors": "Flanks255 and contributors",
   "summary": "Build with 160 lights in sixteen dye colors, from narrow rods and edge strips to redstone lamps and tall posts.",
   "use": "Power a wall of illuminant blocks to switch it on. Craft an inverted block to make it light up when power is off.",
-  "limit": "The color is in the material. Lighting uses Minecraft’s light engine. Some partial blocks differ in face culling. Full blocks use the `lit` state and optional connected textures are omitted.",
+  "limit": "Version 0.1.1 adds all 96 colliding lights to vanilla motion heightmaps. Existing columns may need a block update. The color is in the material. Lighting uses Minecraft’s light engine. Some partial blocks differ in face culling. Full blocks use the `lit` state and optional connected textures are omitted.",
   "credit": "Flanks255’s MIT notice accompanies the original block textures and adapted models.",
   "check": "The client verified the red and brown ends of the wall switched on after the redstone blocks were placed."
 }
